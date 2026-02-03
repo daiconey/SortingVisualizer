@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>アルゴリズム可視化 - Sorting Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Roboto+Mono:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0; /* Slate 200 */
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        /* 共通グラフ用スタイル */
+        .bar-container {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            width: 100%;
+            gap: 1px;
+        }
+        .bar {
+            width: 100%;
+            background-color: #38bdf8;
+            border-top-left-radius: 2px;
+            border-top-right-radius: 2px;
+        }
+
+        /* 状態色 */
+        .bar.compare { background-color: #ef4444 !important; } /* Red */
+        .bar.swap { background-color: #eab308 !important; } /* Yellow */
+        .bar.sorted { background-color: #22c55e !important; } /* Green */
+        .bar.pivot { background-color: #a855f7 !important; } /* Purple */
+        .bar.heap { background-color: #ec4899 !important; } /* Pink */
+
+        input[type=range] { accent-color: #38bdf8; }
+        
+        pre { font-family: 'Roboto Mono', monospace; overflow-x: auto; }
+
+        /* タブのアクティブスタイル */
+        .tab-active {
+            background-color: #3b82f6; /* Blue 500 */
+            color: white;
+            border-color: #3b82f6;
+        }
+        .tab-inactive {
+            background-color: #1e293b; /* Slate 800 */
+            color: #94a3b8; /* Slate 400 */
+            border-color: #334155; /* Slate 700 */
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- ヘッダー & タブ -->
+    <header class="bg-slate-800 border-b border-slate-700 shadow-lg z-20 shrink-0">
+        <div class="max-w-7xl mx-auto px-4 py-3">
+            <div class="flex flex-col md:flex-row gap-4 justify-between items-center">
+                
+                <div class="flex items-center gap-3">
+                    <div class="bg-blue-600 p-2 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                        </svg>
+                    </div>
+                    <h1 class="text-lg font-bold text-white tracking-wide">Sorting Visualizer</h1>
+                </div>
+
+                <!-- モード切替タブ -->
+                <div class="flex bg-slate-900 p-1 rounded-lg border border-slate-700">
+                    <button onclick="switchTab('single')" id="tab-single" class="tab-active px-4 py-1.5 rounded-md text-sm font-bold transition-all flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                        単体モード (学習)
+                    </button>
+                    <button onclick="switchTab('race')" id="tab-race" class="tab-inactive px-4 py-1.5 rounded-md text-sm font-bold transition-all flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                        レースモード (競争)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 overflow-y-auto bg-slate-900 p-4 scroll-smooth relative">
+        <div class="max-w-7xl mx-auto">
+            
+            <!-- =======================
+                 1. 単体モード (Single View)
+                 ======================= -->
+            <div id="view-single" class="space-y-4">
+                
+                <!-- コントロールパネル -->
+                <div class="bg-slate-800 rounded-xl border border-slate-700 p-4 shadow-lg flex flex-wrap gap-4 items-center justify-between">
+                    <div class="flex flex-wrap gap-4 items-center">
+                        <!-- アルゴリズム選択 -->
+                        <div class="flex flex-col">
+                            <label class="text-[10px] text-slate-400 mb-1">アルゴリズム</label>
+                            <select id="singleAlgoSelect" class="bg-slate-700 text-white text-sm rounded px-3 py-2 border border-slate-600 focus:outline-none focus:border-blue-500">
+                                <option value="bubble">バブルソート (Bubble)</option>
+                                <option value="selection">選択ソート (Selection)</option>
+                                <option value="insertion">挿入ソート (Insertion)</option>
+                                <option value="shell">シェルソート (Shell)</option>
+                                <option value="merge">マージソート (Merge)</option>
+                                <option value="heap">ヒープソート (Heap)</option>
+                                <option value="quick">クイックソート (Quick)</option>
+                                <option value="counting">カウントソート (Counting)</option>
+                            </select>
+                        </div>
+                        
+                        <!-- サイズ -->
+                        <div class="flex flex-col w-24">
+                            <label class="text-[10px] text-slate-400 flex justify-between">要素数 <span id="singleSizeVal">50</span></label>
+                            <input type="range" id="singleSize" min="10" max="150" value="50" class="h-1 bg-slate-600 rounded-lg appearance-none cursor-pointer">
+                        </div>
+
+                        <!-- 速度 -->
+                        <div class="flex flex-col w-24">
+                            <label class="text-[10px] text-slate-400 flex justify-between">速度 <span id="singleSpeedVal">普通</span></label>
+                            <input type="range" id="singleSpeed" min="1" max="100" value="70" class="h-1 bg-slate-600 rounded-lg appearance-none cursor-pointer">
+                        </div>
+                        
+                        <!-- 音量ボタン -->
+                         <button id="btnSound" class="mt-4 p-2 rounded-full hover:bg-slate-700 transition-colors text-slate-400" title="音の切り替え">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- アクションボタン -->
+                    <div class="flex gap-2">
+                        <button id="btnSingleGenerate" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded text-sm font-medium transition-colors border border-slate-600">
+                            リセット
+                        </button>
+                        <button id="btnSingleStart" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded text-sm font-bold shadow-lg shadow-blue-500/30 transition-all active:scale-95">
+                            スタート
+                        </button>
+                    </div>
+                </div>
+
+                <!-- メインビジュアル -->
+                <div class="bg-slate-800/50 rounded-2xl border border-slate-700/50 p-4 h-[400px] flex items-end relative overflow-hidden shadow-inner">
+                    <div id="single-bars" class="bar-container h-full"></div>
+                </div>
+
+                <!-- 説明パネル -->
+                <div class="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg">
+                    <h2 id="algoTitle" class="text-lg font-bold text-blue-400 mb-2">アルゴリズムを選択してください</h2>
+                    <div class="flex gap-4 text-sm text-slate-400 font-mono mb-3">
+                        <span id="timeComplexity">計算量: -</span>
+                        <span id="spaceComplexity">メモリ: -</span>
+                    </div>
+                    <p id="algoDesc" class="text-sm text-slate-300 leading-relaxed">
+                        上部のメニューからアルゴリズムを選んで「スタート」を押してください。
+                    </p>
+                </div>
+            </div>
+
+            <!-- =======================
+                 2. レースモード (Race View)
+                 ======================= -->
+            <div id="view-race" class="hidden space-y-4">
+                
+                <!-- レースコントロール -->
+                <div class="bg-slate-800 rounded-xl border border-slate-700 p-4 shadow-lg flex flex-wrap gap-4 items-center justify-between sticky top-0 z-10">
+                    <div class="flex flex-col lg:flex-row gap-4 lg:items-center w-full lg:w-auto">
+                        
+                        <!-- 参加モード選択 -->
+                        <div class="flex items-center gap-3 bg-slate-900/50 p-1.5 rounded-lg border border-slate-600">
+                            <label class="flex items-center gap-2 cursor-pointer px-2 py-1 rounded hover:bg-slate-700/50 transition-colors">
+                                <input type="radio" name="raceMode" value="all" checked class="accent-blue-500 w-4 h-4">
+                                <span class="text-xs font-bold text-slate-300">全員 (8種)</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer px-2 py-1 rounded hover:bg-slate-700/50 transition-colors">
+                                <input type="radio" name="raceMode" value="duel" class="accent-blue-500 w-4 h-4">
+                                <span class="text-xs font-bold text-slate-300">対決 (1vs1)</span>
+                            </label>
+                        </div>
+
+                        <!-- 対決用セレクター (初期は隠す) -->
+                        <div id="duel-selectors" class="hidden flex gap-2 items-center animate-fade-in">
+                            <select id="duel-algo-1" class="bg-slate-700 text-white text-xs rounded px-2 py-1.5 border border-slate-600 focus:border-blue-500 outline-none w-32"></select>
+                            <span class="text-slate-500 font-black italic">VS</span>
+                            <select id="duel-algo-2" class="bg-slate-700 text-white text-xs rounded px-2 py-1.5 border border-slate-600 focus:border-blue-500 outline-none w-32"></select>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-1 justify-end gap-4 items-center">
+                        <div class="flex gap-4">
+                            <div class="flex flex-col w-20">
+                                <label class="text-[10px] text-slate-400 flex justify-between">要素 <span id="raceSizeVal">40</span></label>
+                                <input type="range" id="raceSize" min="10" max="80" value="40" class="h-1 bg-slate-600 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            
+                            <div class="flex flex-col w-20">
+                                <label class="text-[10px] text-slate-400 flex justify-between">速度 <span id="raceSpeedVal">速い</span></label>
+                                <input type="range" id="raceSpeed" min="1" max="100" value="85" class="h-1 bg-slate-600 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                        </div>
+
+                        <div class="h-8 w-px bg-slate-600 mx-2"></div>
+
+                        <div class="flex gap-2">
+                            <button id="btnRaceReset" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded text-xs font-bold transition-colors border border-slate-600">
+                                リセット
+                            </button>
+                            <button id="btnRaceStart" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded text-xs font-bold shadow-lg shadow-indigo-500/30 transition-all active:scale-95">
+                                スタート
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- レースグリッド -->
+                <div id="race-grid" class="grid gap-4">
+                    <!-- JSで生成 -->
+                </div>
+            </div>
+
+            <!-- =======================
+                 3. 共通コードブック (Codebook)
+                 ======================= -->
+            <div class="mt-8 bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-xl">
+                <div class="flex items-center gap-3 mb-6 border-b border-slate-700 pb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-yellow-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+                    </svg>
+                    <h2 class="text-xl font-bold text-white">Python Sorting Codebook</h2>
+                    <span class="text-sm text-slate-400 ml-auto hidden sm:inline">10個のデータで試せるサンプルコード</span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div id="code-container-left" class="space-y-6"></div>
+                    <div id="code-container-right" class="space-y-6"></div>
+                </div>
+            </div>
+            
+            <div class="h-8"></div>
+        </div>
+    </main>
+
+    <script>
+        // --- データ定義 ---
+        const ALGORITHMS = [
+            { id: 'bubble', name: 'Bubble Sort', time: 'O(n²)', space: 'O(1)', desc: '隣り合う要素を比較し、順序が逆なら交換。泡のように最大値が右端へ浮かび上がる。' },
+            { id: 'selection', name: 'Selection Sort', time: 'O(n²)', space: 'O(1)', desc: '未ソート部分から最小値を探し、先頭と交換する。交換回数は少ないが比較回数は多い。' },
+            { id: 'insertion', name: 'Insertion Sort', time: 'O(n²)', space: 'O(1)', desc: '新しい要素を、整列済みの列の適切な場所に挿入していく。ほぼ整列済みのデータには高速。' },
+            { id: 'shell', name: 'Shell Sort', time: 'O(n log n)~', space: 'O(1)', desc: '一定間隔離れた要素でグループを作りソート。間隔を徐々に狭めることで効率化。' },
+            { id: 'merge', name: 'Merge Sort', time: 'O(n log n)', space: 'O(n)', desc: '配列を半分に分割し続け、最小単位から整列しながら統合（マージ）する。安定高速。' },
+            { id: 'heap', name: 'Heap Sort', time: 'O(n log n)', space: 'O(1)', desc: '配列をヒープ木に見立て、最大値を抽出して後ろに回す。メモリ効率が良い。' },
+            { id: 'quick', name: 'Quick Sort', time: 'O(n log n)', space: 'O(log n)', desc: '基準値（ピボット）より小さい組と大きい組に分け、再帰的に処理。実用上最速クラス。' },
+            { id: 'counting', name: 'Counting Sort', time: 'O(n+k)', space: 'O(k)', desc: '数値の出現回数を数え上げて配置する。比較を行わないため、特定条件下で爆速。' }
+        ];
+
+        const PYTHON_CODES = {
+            bubble: `def bubble_sort(arr):
+    n = len(arr)
+    for i in range(n):
+        for j in range(0, n-i-1):
+            if arr[j] > arr[j+1]:
+                arr[j], arr[j+1] = arr[j+1], arr[j]
+    return arr
+
+# 要素数10のリスト
+data = [64, 34, 25, 12, 22, 11, 90, 5, 78, 43]
+print(f"Before: {data}")
+print(f"After:  {bubble_sort(data)}")`,
+
+            selection: `def selection_sort(arr):
+    n = len(arr)
+    for i in range(n):
+        min_idx = i
+        for j in range(i+1, n):
+            if arr[j] < arr[min_idx]:
+                min_idx = j
+        arr[i], arr[min_idx] = arr[min_idx], arr[i]
+    return arr
+
+data = [64, 34, 25, 12, 22, 11, 90, 5, 78, 43]
+print(f"After: {selection_sort(data)}")`,
+
+            insertion: `def insertion_sort(arr):
+    for i in range(1, len(arr)):
+        key = arr[i]
+        j = i - 1
+        while j >= 0 and key < arr[j]:
+            arr[j + 1] = arr[j]
+            j -= 1
+        arr[j + 1] = key
+    return arr
+
+data = [64, 34, 25, 12, 22, 11, 90, 5, 78, 43]
+print(f"After: {insertion_sort(data)}")`,
+
+            shell: `def shell_sort(arr):
+    n = len(arr)
+    gap = n // 2
+    while gap > 0:
+        for i in range(gap, n):
+            temp = arr[i]
+            j = i
+            while j >= gap and arr[j-gap] > temp:
+                arr[j] = arr[j-gap]
+                j -= gap
+            arr[j] = temp
+        gap //= 2
+    return arr
+
+data = [64, 34, 25, 12, 22, 11, 90, 5, 78, 43]
+print(f"After: {shell_sort(data)}")`,
+
+            merge: `def merge_sort(arr):
+    if len(arr) <= 1: return arr
+    mid = len(arr) // 2
+    left = merge_sort(arr[:mid])
+    right = merge_sort(arr[mid:])
+    return merge(left, right)
+
+def merge(left, right):
+    result = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if left[i] < right[j]:
+            result.append(left[i])
+            i += 1
+        else:
+            result.append(right[j])
+            j += 1
+    result.extend(left[i:])
+    result.extend(right[j:])
+    return result
+
+data = [64, 34, 25, 12, 22, 11, 90, 5, 78, 43]
+print(f"After: {merge_sort(data)}")`,
+
+            heap: `def heapify(arr, n, i):
+    largest = i
+    l = 2 * i + 1
+    r = 2 * i + 2
+    if l < n and arr[l] > arr[largest]: largest = l
+    if r < n and arr[r] > arr[largest]: largest = r
+    if largest != i:
+        arr[i], arr[largest] = arr[largest], arr[i]
+        heapify(arr, n, largest)
+
+def heap_sort(arr):
+    n = len(arr)
+    for i in range(n // 2 - 1, -1, -1):
+        heapify(arr, n, i)
+    for i in range(n - 1, 0, -1):
+        arr[i], arr[0] = arr[0], arr[i]
+        heapify(arr, i, 0)
+    return arr
+
+data = [64, 34, 25, 12, 22, 11, 90, 5, 78, 43]
+print(f"After: {heap_sort(data)}")`,
+
+            quick: `def quick_sort(arr):
+    if len(arr) <= 1: return arr
+    pivot = arr[len(arr) // 2]
+    left = [x for x in arr if x < pivot]
+    middle = [x for x in arr if x == pivot]
+    right = [x for x in arr if x > pivot]
+    return quick_sort(left) + middle + quick_sort(right)
+
+data = [64, 34, 25, 12, 22, 11, 90, 5, 78, 43]
+print(f"After: {quick_sort(data)}")`,
+
+            counting: `def counting_sort(arr):
+    if not arr: return []
+    max_val = max(arr)
+    count = [0] * (max_val + 1)
+    for num in arr: count[num] += 1
+    sorted_arr = []
+    for i, freq in enumerate(count):
+        sorted_arr.extend([i] * freq)
+    return sorted_arr
+
+data = [4, 2, 2, 8, 3, 3, 1, 6, 9, 2]
+print(f"After: {counting_sort(data)}")`
+        };
+
+        // --- 状態管理 ---
+        const singleState = {
+            n: 50,
+            delay: 20,
+            isSorting: false,
+            soundEnabled: false,
+            abortController: null,
+            audioCtx: null,
+            array: []
+        };
+
+        const raceState = {
+            n: 40,
+            delay: 30,
+            isRunning: false,
+            abortController: null,
+            instances: {},
+            finishedCount: 0,
+            mode: 'all', // 'all' or 'duel'
+            duelAlgos: ['bubble', 'quick'] // default duel pair
+        };
+
+        // --- 初期化 ---
+        window.onload = () => {
+            initAudio();
+            initSingleView();
+            initRaceView();
+            createCodeSections();
+            switchTab('single'); // デフォルトは単体モード
+        };
+
+        // タブ切り替え
+        window.switchTab = (mode) => {
+            if (mode === 'single') {
+                document.getElementById('view-single').classList.remove('hidden');
+                document.getElementById('view-race').classList.add('hidden');
+                document.getElementById('tab-single').className = 'tab-active px-4 py-1.5 rounded-md text-sm font-bold transition-all flex items-center gap-2';
+                document.getElementById('tab-race').className = 'tab-inactive px-4 py-1.5 rounded-md text-sm font-bold transition-all flex items-center gap-2';
+                
+                if(raceState.isRunning) {
+                    if(raceState.abortController) raceState.abortController.abort();
+                    raceState.isRunning = false;
+                    resetRace();
+                }
+            } else {
+                document.getElementById('view-single').classList.add('hidden');
+                document.getElementById('view-race').classList.remove('hidden');
+                document.getElementById('tab-single').className = 'tab-inactive px-4 py-1.5 rounded-md text-sm font-bold transition-all flex items-center gap-2';
+                document.getElementById('tab-race').className = 'tab-active px-4 py-1.5 rounded-md text-sm font-bold transition-all flex items-center gap-2';
+                
+                if(singleState.isSorting) {
+                    if(singleState.abortController) singleState.abortController.abort();
+                    singleState.isSorting = false;
+                    resetSingle();
+                }
+            }
+        };
+
+        // --- 共通ユーティリティ ---
+        function generateRandomArray(n) {
+            const arr = [];
+            for(let i=0; i<n; i++) arr.push(Math.floor(Math.random() * 90) + 5);
+            return arr;
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        function escapeHtml(unsafe) {
+            return unsafe
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // --- 音声処理 (Single Mode Only) ---
+        function initAudio() {
+            if (!singleState.audioCtx) {
+                singleState.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+        function playNote(val) {
+            if (!singleState.soundEnabled || !singleState.audioCtx) return;
+            const osc = singleState.audioCtx.createOscillator();
+            const gain = singleState.audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = 200 + (val * 8);
+            osc.connect(gain);
+            gain.connect(singleState.audioCtx.destination);
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.00001, singleState.audioCtx.currentTime + 0.05);
+            osc.stop(singleState.audioCtx.currentTime + 0.05);
+        }
+
+        // ==========================================
+        // Single Mode Logic
+        // ==========================================
+        function initSingleView() {
+            const btnStart = document.getElementById('btnSingleStart');
+            const btnReset = document.getElementById('btnSingleGenerate');
+            const btnSound = document.getElementById('btnSound');
+            const algoSelect = document.getElementById('singleAlgoSelect');
+            const sizeInput = document.getElementById('singleSize');
+            const speedInput = document.getElementById('singleSpeed');
+
+            btnReset.addEventListener('click', resetSingle);
+            
+            btnStart.addEventListener('click', async () => {
+                if(singleState.isSorting) return;
+                singleState.isSorting = true;
+                singleState.abortController = new AbortController();
+                
+                btnStart.disabled = true;
+                btnReset.disabled = true;
+                algoSelect.disabled = true;
+                sizeInput.disabled = true;
+
+                const bars = Array.from(document.querySelectorAll('#single-bars .bar'));
+                bars.forEach(b => b.className = 'bar');
+                
+                const algo = algoSelect.value;
+                const inst = {
+                    array: [...singleState.array],
+                    bars: bars,
+                    mode: 'single'
+                };
+
+                try {
+                    await runAlgorithm(algo, inst, singleState.abortController.signal, singleState.delay);
+                    if(!singleState.abortController.signal.aborted) {
+                        for(let i=0; i<inst.array.length; i++) {
+                            inst.bars[i].classList.add('sorted');
+                            playNote(inst.array[i]);
+                            await sleep(10);
+                        }
+                    }
+                } catch(e) { console.log('Single stopped'); }
+
+                singleState.isSorting = false;
+                btnStart.disabled = false;
+                btnReset.disabled = false;
+                algoSelect.disabled = false;
+                sizeInput.disabled = false;
+            });
+
+            sizeInput.addEventListener('input', (e) => {
+                singleState.n = parseInt(e.target.value);
+                document.getElementById('singleSizeVal').innerText = singleState.n;
+                if(singleState.isSorting) interruptSingle();
+                resetSingle();
+            });
+
+            speedInput.addEventListener('input', (e) => {
+                const val = parseInt(e.target.value);
+                singleState.delay = Math.floor(200 - (val * 1.95));
+                document.getElementById('singleSpeedVal').innerText = val > 80 ? '最速' : (val < 20 ? '遅い' : '普通');
+            });
+
+            algoSelect.addEventListener('change', updateSingleInfo);
+
+            btnSound.addEventListener('click', () => {
+                singleState.soundEnabled = !singleState.soundEnabled;
+                if (singleState.soundEnabled) {
+                    initAudio();
+                    playNote(50);
+                    btnSound.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /></svg>`;
+                } else {
+                    btnSound.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" /></svg>`;
+                }
+            });
+
+            resetSingle();
+            updateSingleInfo();
+        }
+
+        function resetSingle() {
+            if(singleState.isSorting) interruptSingle();
+            
+            const container = document.getElementById('single-bars');
+            container.innerHTML = '';
+            singleState.array = generateRandomArray(singleState.n);
+            
+            singleState.array.forEach(val => {
+                const bar = document.createElement('div');
+                bar.className = 'bar';
+                bar.style.height = `${val}%`;
+                container.appendChild(bar);
+            });
+        }
+
+        function interruptSingle() {
+            if(singleState.abortController) singleState.abortController.abort();
+            singleState.isSorting = false;
+        }
+
+        function updateSingleInfo() {
+            const key = document.getElementById('singleAlgoSelect').value;
+            const info = ALGORITHMS.find(a => a.id === key);
+            if(info) {
+                document.getElementById('algoTitle').innerText = info.name;
+                document.getElementById('timeComplexity').innerText = `計算量: ${info.time}`;
+                document.getElementById('spaceComplexity').innerText = `メモリ: ${info.space}`;
+                document.getElementById('algoDesc').innerText = info.desc;
+            }
+        }
+
+        // ==========================================
+        // Race Mode Logic
+        // ==========================================
+        function initRaceView() {
+            // モード切替のリスナー
+            const radios = document.getElementsByName('raceMode');
+            const duelSelectors = document.getElementById('duel-selectors');
+            
+            radios.forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    raceState.mode = e.target.value;
+                    if(raceState.mode === 'duel') {
+                        duelSelectors.classList.remove('hidden');
+                    } else {
+                        duelSelectors.classList.add('hidden');
+                    }
+                    if(raceState.isRunning) {
+                         if(raceState.abortController) raceState.abortController.abort();
+                         raceState.isRunning = false;
+                    }
+                    resetRace();
+                });
+            });
+
+            // Duel選択用のDropdown初期化
+            const sel1 = document.getElementById('duel-algo-1');
+            const sel2 = document.getElementById('duel-algo-2');
+            
+            ALGORITHMS.forEach(a => {
+                const op1 = new Option(a.name, a.id);
+                const op2 = new Option(a.name, a.id);
+                sel1.add(op1);
+                sel2.add(op2);
+            });
+            // デフォルト値
+            sel1.value = 'bubble';
+            sel2.value = 'quick';
+
+            const onDuelChange = () => {
+                raceState.duelAlgos = [sel1.value, sel2.value];
+                if(!raceState.isRunning) resetRace();
+            };
+            sel1.addEventListener('change', onDuelChange);
+            sel2.addEventListener('change', onDuelChange);
+
+            document.getElementById('btnRaceStart').addEventListener('click', startRace);
+            document.getElementById('btnRaceReset').addEventListener('click', resetRace);
+            
+            document.getElementById('raceSize').addEventListener('input', (e) => {
+                raceState.n = parseInt(e.target.value);
+                document.getElementById('raceSizeVal').innerText = raceState.n;
+                if(raceState.isRunning) resetRace();
+                else resetRace();
+            });
+
+            document.getElementById('raceSpeed').addEventListener('input', (e) => {
+                const val = parseInt(e.target.value);
+                raceState.delay = Math.floor(200 - (val * 1.95));
+                document.getElementById('raceSpeedVal').innerText = val > 80 ? '最速' : (val < 20 ? '遅い' : '普通');
+            });
+            
+            resetRace();
+        }
+
+        function resetRace() {
+            if(raceState.isRunning) {
+                if(raceState.abortController) raceState.abortController.abort();
+                raceState.isRunning = false;
+            }
+            
+            document.getElementById('btnRaceStart').disabled = false;
+            document.getElementById('btnRaceStart').classList.remove('opacity-50');
+
+            raceState.finishedCount = 0;
+            const commonArray = generateRandomArray(raceState.n);
+            raceState.instances = {};
+
+            const raceGrid = document.getElementById('race-grid');
+            raceGrid.innerHTML = '';
+
+            // 対象アルゴリズムの決定
+            let targetAlgos = [];
+            if(raceState.mode === 'all') {
+                targetAlgos = ALGORITHMS;
+                raceGrid.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4";
+            } else {
+                // Duel Mode
+                targetAlgos = ALGORITHMS.filter(a => raceState.duelAlgos.includes(a.id));
+                // 重複選択されていた場合などでも、2つ表示するためにraceState.duelAlgosベースでループを回す方が良いが、
+                // 今回はIDベースで検索してオブジェクトを取得する
+                targetAlgos = raceState.duelAlgos.map(id => ALGORITHMS.find(a => a.id === id));
+                raceGrid.className = "grid grid-cols-1 md:grid-cols-2 gap-4"; // 2つなので大きく
+            }
+
+            targetAlgos.forEach(algo => {
+                const card = document.createElement('div');
+                const heightClass = raceState.mode === 'duel' ? 'h-64' : 'h-40'; // Duelモードは高くする
+                
+                card.className = `bg-slate-800 rounded-xl border border-slate-700 p-3 shadow-lg flex flex-col relative overflow-hidden ${heightClass}`;
+                card.innerHTML = `
+                    <div class="flex justify-between items-center mb-1 z-10">
+                        <div>
+                            <h3 class="font-bold text-sm text-white">${algo.name}</h3>
+                            <span class="text-[10px] text-slate-400 font-mono">${algo.time}</span>
+                        </div>
+                        <div id="rank-${algo.id}" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-400 min-w-[3rem] text-center">Wait</div>
+                    </div>
+                    <div class="relative flex-1 bg-slate-900/50 rounded-lg border border-slate-700/50">
+                        <div id="bars-${algo.id}" class="bar-container items-end px-1 h-full"></div>
+                    </div>
+                `;
+                raceGrid.appendChild(card);
+            });
+
+            // インスタンス作成
+            targetAlgos.forEach((algo, index) => {
+                // 同一アルゴリズム対決の場合、IDが重複すると困るので、DOM IDはユニークにする必要があるが、
+                // 簡易実装として「異なるアルゴリズムを選ぶ」前提、あるいはDOM取得時に工夫する。
+                // 今回はduelAlgos配列の順序でDOMを再取得してバインドする。
+                // ただ、getElementById('bars-'+id)だと重複IDで死ぬので、
+                // ここでは簡単のため「同じアルゴリズムを選んでも動作する」ように、
+                // コンテナ取得をIDではなく生成したDOM要素(card)から行うように変更したほうが堅牢だが、
+                // 既存ロジックを活かすため「IDはユニーク」前提とする（セレクトボックスで同じものを選んだ場合は同じIDのDOMが2つできるがquerySelectorは最初しか取らない）。
+                // -> 修正: 同じものを選んだ場合の挙動が怪しいので、内部IDにサフィックスをつける。
+                
+                const uniqueId = `${algo.id}_${index}`; // unique key for instances
+                // DOMのIDを書き換える
+                const barsContainer = raceGrid.children[index].querySelector('.bar-container');
+                const rankEl = raceGrid.children[index].querySelector('[id^="rank-"]');
+                
+                // 配列コピー
+                const arrCopy = [...commonArray];
+                const bars = [];
+                
+                arrCopy.forEach(val => {
+                    const bar = document.createElement('div');
+                    bar.className = 'bar';
+                    bar.style.height = `${val}%`;
+                    barsContainer.appendChild(bar);
+                    bars.push(bar);
+                });
+
+                rankEl.className = "text-[10px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-400 min-w-[3rem] text-center";
+                rankEl.innerText = "Ready";
+
+                raceState.instances[uniqueId] = {
+                    algoId: algo.id, // 実行するアルゴリズム名
+                    array: arrCopy,
+                    bars: bars,
+                    rankEl: rankEl,
+                    mode: 'race'
+                };
+            });
+        }
+
+        async function startRace() {
+            if (raceState.isRunning) return;
+            raceState.isRunning = true;
+            raceState.abortController = new AbortController();
+            const signal = raceState.abortController.signal;
+
+            document.getElementById('btnRaceStart').disabled = true;
+            document.getElementById('btnRaceStart').classList.add('opacity-50');
+
+            const instanceKeys = Object.keys(raceState.instances);
+
+            const promises = instanceKeys.map(key => {
+                const inst = raceState.instances[key];
+                inst.rankEl.innerText = "Run...";
+                inst.rankEl.className = "text-[10px] font-bold px-2 py-0.5 rounded bg-blue-900 text-blue-200 border border-blue-700 animate-pulse text-center";
+                
+                return runAlgorithm(inst.algoId, inst, signal, raceState.delay)
+                    .then(() => {
+                        if (!signal.aborted) {
+                            raceState.finishedCount++;
+                            // 順位表示
+                            let rankClass = "bg-slate-600 text-white";
+                            let rankText = `${raceState.finishedCount}th`;
+                            if (raceState.finishedCount === 1) {
+                                rankClass = "bg-yellow-500 text-black shadow-lg scale-110";
+                                rankText = "1st 🏆";
+                            } else if (raceState.finishedCount === 2) {
+                                rankClass = "bg-slate-300 text-slate-900";
+                                rankText = "2nd 🥈";
+                            } else if (raceState.finishedCount === 3) {
+                                rankClass = "bg-orange-700 text-orange-100";
+                                rankText = "3rd 🥉";
+                            }
+                            inst.rankEl.className = `text-[10px] font-bold px-2 py-0.5 rounded border border-transparent transition-all transform ${rankClass} min-w-[3rem] text-center`;
+                            inst.rankEl.innerText = rankText;
+                            inst.bars.forEach(b => b.classList.add('sorted'));
+                        }
+                    })
+                    .catch(err => { if(err.message!=='Aborted') console.error(err); });
+            });
+
+            try { await Promise.all(promises); }
+            finally { 
+                raceState.isRunning = false;
+                document.getElementById('btnRaceStart').disabled = false;
+                document.getElementById('btnRaceStart').classList.remove('opacity-50');
+            }
+        }
+
+
+        // ==========================================
+        // Algorithms Core (Shared)
+        // ==========================================
+        
+        // ヘルパー: インスタンス操作
+        function setBarHeight(inst, idx, val) {
+            if(idx >= 0 && idx < inst.bars.length) {
+                inst.bars[idx].style.height = `${val}%`;
+                if(inst.mode === 'single') playNote(val);
+            }
+        }
+        function colorBar(inst, indices, cls) {
+            indices.forEach(i => {
+                if(i >= 0 && i < inst.bars.length) inst.bars[i].classList.add(cls);
+            });
+        }
+        function uncolorBar(inst, indices, cls) {
+            indices.forEach(i => {
+                if(i >= 0 && i < inst.bars.length) inst.bars[i].classList.remove(cls);
+            });
+        }
+        async function checkSignal(signal, mode) {
+            if (signal.aborted) throw new Error('Aborted');
+            // モードに応じて遅延時間を取得
+            const d = (mode === 'single') ? singleState.delay : raceState.delay;
+            await sleep(d);
+        }
+
+        async function runAlgorithm(type, inst, signal, initialDelay) { // initialDelay is unused, dynamic fetch instead
+            const mode = inst.mode;
+            switch(type) {
+                case 'bubble': await bubbleSort(inst, signal, mode); break;
+                case 'selection': await selectionSort(inst, signal, mode); break;
+                case 'insertion': await insertionSort(inst, signal, mode); break;
+                case 'shell': await shellSort(inst, signal, mode); break;
+                case 'merge': await mergeSortWrapper(inst, signal, mode); break;
+                case 'heap': await heapSort(inst, signal, mode); break;
+                case 'quick': await quickSortWrapper(inst, signal, mode); break;
+                case 'counting': await countingSort(inst, signal, mode); break;
+            }
+        }
+
+        // --- アルゴリズム実装 ---
+
+        async function bubbleSort(inst, signal, mode) {
+            const n = inst.array.length;
+            for (let i = 0; i < n - 1; i++) {
+                for (let j = 0; j < n - i - 1; j++) {
+                    await checkSignal(signal, mode);
+                    colorBar(inst, [j, j+1], 'compare');
+                    if (inst.array[j] > inst.array[j + 1]) {
+                        await checkSignal(signal, mode);
+                        colorBar(inst, [j, j+1], 'swap');
+                        [inst.array[j], inst.array[j+1]] = [inst.array[j+1], inst.array[j]];
+                        setBarHeight(inst, j, inst.array[j]);
+                        setBarHeight(inst, j+1, inst.array[j+1]);
+                    }
+                    uncolorBar(inst, [j, j+1], 'compare');
+                    uncolorBar(inst, [j, j+1], 'swap');
+                }
+                colorBar(inst, [n - 1 - i], 'sorted'); // Single mode visual hint
+            }
+            colorBar(inst, [0], 'sorted');
+        }
+
+        async function selectionSort(inst, signal, mode) {
+            const n = inst.array.length;
+            for (let i = 0; i < n; i++) {
+                let minIdx = i;
+                colorBar(inst, [i], 'pivot');
+                for (let j = i + 1; j < n; j++) {
+                    await checkSignal(signal, mode);
+                    colorBar(inst, [j], 'compare');
+                    if (inst.array[j] < inst.array[minIdx]) {
+                        if(minIdx !== i) uncolorBar(inst, [minIdx], 'swap');
+                        minIdx = j;
+                        colorBar(inst, [minIdx], 'swap');
+                    } else {
+                        uncolorBar(inst, [j], 'compare');
+                    }
+                }
+                if (minIdx !== i) {
+                    [inst.array[i], inst.array[minIdx]] = [inst.array[minIdx], inst.array[i]];
+                    setBarHeight(inst, i, inst.array[i]);
+                    setBarHeight(inst, minIdx, inst.array[minIdx]);
+                }
+                uncolorBar(inst, [minIdx, i], 'swap');
+                uncolorBar(inst, [minIdx, i], 'pivot');
+                uncolorBar(inst, [minIdx, i], 'compare');
+                colorBar(inst, [i], 'sorted');
+            }
+        }
+
+        async function insertionSort(inst, signal, mode) {
+            const n = inst.array.length;
+            colorBar(inst, [0], 'sorted');
+            for (let i = 1; i < n; i++) {
+                let key = inst.array[i];
+                let j = i - 1;
+                colorBar(inst, [i], 'pivot');
+                await checkSignal(signal, mode);
+                
+                while (j >= 0 && inst.array[j] > key) {
+                    await checkSignal(signal, mode);
+                    inst.array[j + 1] = inst.array[j];
+                    setBarHeight(inst, j+1, inst.array[j+1]);
+                    colorBar(inst, [j], 'compare');
+                    await sleep(5);
+                    uncolorBar(inst, [j], 'compare');
+                    j--;
+                }
+                inst.array[j + 1] = key;
+                setBarHeight(inst, j+1, key);
+                uncolorBar(inst, [i], 'pivot');
+                if(mode==='single') for(let k=0; k<=i; k++) colorBar(inst, [k], 'sorted');
+            }
+        }
+
+        async function shellSort(inst, signal, mode) {
+            const n = inst.array.length;
+            for (let gap = Math.floor(n/2); gap > 0; gap = Math.floor(gap/2)) {
+                for (let i = gap; i < n; i++) {
+                    let temp = inst.array[i];
+                    let j;
+                    for (j = i; j >= gap && inst.array[j - gap] > temp; j -= gap) {
+                        await checkSignal(signal, mode);
+                        colorBar(inst, [j, j-gap], 'compare');
+                        inst.array[j] = inst.array[j - gap];
+                        setBarHeight(inst, j, inst.array[j]);
+                        uncolorBar(inst, [j, j-gap], 'compare');
+                    }
+                    inst.array[j] = temp;
+                    setBarHeight(inst, j, temp);
+                }
+            }
+        }
+
+        async function mergeSortWrapper(inst, signal, mode) {
+            await mergeSortRec(inst, 0, inst.array.length - 1, signal, mode);
+        }
+        async function mergeSortRec(inst, start, end, signal, mode) {
+            if (start >= end) return;
+            const mid = Math.floor((start + end) / 2);
+            await mergeSortRec(inst, start, mid, signal, mode);
+            await mergeSortRec(inst, mid + 1, end, signal, mode);
+            await merge(inst, start, mid, end, signal, mode);
+        }
+        async function merge(inst, start, mid, end, signal, mode) {
+            let leftArr = inst.array.slice(start, mid + 1);
+            let rightArr = inst.array.slice(mid + 1, end + 1);
+            let i = 0, j = 0, k = start;
+            
+            // Visual highlight range
+            for(let x=start; x<=end; x++) colorBar(inst, [x], 'heap');
+
+            while (i < leftArr.length && j < rightArr.length) {
+                await checkSignal(signal, mode);
+                colorBar(inst, [k], 'swap');
+                if (leftArr[i] <= rightArr[j]) {
+                    inst.array[k] = leftArr[i]; i++;
+                } else {
+                    inst.array[k] = rightArr[j]; j++;
+                }
+                setBarHeight(inst, k, inst.array[k]);
+                uncolorBar(inst, [k], 'swap');
+                k++;
+            }
+            while (i < leftArr.length) {
+                await checkSignal(signal, mode);
+                inst.array[k] = leftArr[i];
+                setBarHeight(inst, k, inst.array[k]);
+                i++; k++;
+            }
+            while (j < rightArr.length) {
+                await checkSignal(signal, mode);
+                inst.array[k] = rightArr[j];
+                setBarHeight(inst, k, inst.array[k]);
+                j++; k++;
+            }
+            for(let x=start; x<=end; x++) uncolorBar(inst, [x], 'heap');
+        }
+
+        async function heapSort(inst, signal, mode) {
+            const n = inst.array.length;
+            for (let i = Math.floor(n / 2) - 1; i >= 0; i--) {
+                await heapify(inst, n, i, signal, mode);
+            }
+            for (let i = n - 1; i > 0; i--) {
+                await checkSignal(signal, mode);
+                [inst.array[0], inst.array[i]] = [inst.array[i], inst.array[0]];
+                setBarHeight(inst, 0, inst.array[0]);
+                setBarHeight(inst, i, inst.array[i]);
+                colorBar(inst, [i], 'sorted'); 
+                await heapify(inst, i, 0, signal, mode);
+            }
+            colorBar(inst, [0], 'sorted');
+        }
+        async function heapify(inst, n, i, signal, mode) {
+            let largest = i;
+            let left = 2 * i + 1;
+            let right = 2 * i + 2;
+            if (left < n && inst.array[left] > inst.array[largest]) largest = left;
+            if (right < n && inst.array[right] > inst.array[largest]) largest = right;
+            if (largest !== i) {
+                await checkSignal(signal, mode);
+                [inst.array[i], inst.array[largest]] = [inst.array[largest], inst.array[i]];
+                setBarHeight(inst, i, inst.array[i]);
+                setBarHeight(inst, largest, inst.array[largest]);
+                await heapify(inst, n, largest, signal, mode);
+            }
+        }
+
+        async function quickSortWrapper(inst, signal, mode) {
+            await quickSort(inst, 0, inst.array.length - 1, signal, mode);
+        }
+        async function quickSort(inst, low, high, signal, mode) {
+            if (low < high) {
+                let pi = await partition(inst, low, high, signal, mode);
+                await quickSort(inst, low, pi - 1, signal, mode);
+                await quickSort(inst, pi + 1, high, signal, mode);
+            }
+        }
+        async function partition(inst, low, high, signal, mode) {
+            let pivot = inst.array[high];
+            colorBar(inst, [high], 'pivot');
+            let i = (low - 1);
+            for (let j = low; j < high; j++) {
+                await checkSignal(signal, mode);
+                colorBar(inst, [j], 'compare');
+                if (inst.array[j] < pivot) {
+                    i++;
+                    [inst.array[i], inst.array[j]] = [inst.array[j], inst.array[i]];
+                    setBarHeight(inst, i, inst.array[i]);
+                    setBarHeight(inst, j, inst.array[j]);
+                    colorBar(inst, [i], 'swap');
+                    await sleep(5);
+                    uncolorBar(inst, [i], 'swap');
+                }
+                uncolorBar(inst, [j], 'compare');
+            }
+            [inst.array[i + 1], inst.array[high]] = [inst.array[high], inst.array[i + 1]];
+            setBarHeight(inst, i + 1, inst.array[i+1]);
+            setBarHeight(inst, high, inst.array[high]);
+            uncolorBar(inst, [high], 'pivot');
+            return i + 1;
+        }
+
+        async function countingSort(inst, signal, mode) {
+            let max = 0;
+            for(let v of inst.array) if(v > max) max = v;
+            let count = new Array(max + 1).fill(0);
+            
+            for (let i = 0; i < inst.array.length; i++) {
+                await checkSignal(signal, mode);
+                colorBar(inst, [i], 'compare');
+                count[inst.array[i]]++;
+                uncolorBar(inst, [i], 'compare');
+            }
+            
+            let idx = 0;
+            for (let i = 0; i <= max; i++) {
+                while (count[i] > 0) {
+                    await checkSignal(signal, mode);
+                    inst.array[idx] = i;
+                    setBarHeight(inst, idx, i);
+                    colorBar(inst, [idx], 'swap');
+                    await sleep(5);
+                    uncolorBar(inst, [idx], 'swap');
+                    colorBar(inst, [idx], 'sorted');
+                    idx++;
+                    count[i]--;
+                }
+            }
+        }
+
+        // --- コードブック生成 ---
+        function createCodeSections() {
+            const left = document.getElementById('code-container-left');
+            const right = document.getElementById('code-container-right');
+            
+            ALGORITHMS.forEach((algo, index) => {
+                const code = PYTHON_CODES[algo.id];
+                const card = document.createElement('div');
+                card.className = "bg-slate-900 rounded-lg border border-slate-700 overflow-hidden";
+                card.innerHTML = `
+                    <div class="bg-slate-950 px-4 py-2 border-b border-slate-800 flex justify-between items-center">
+                        <span class="text-sm font-bold text-blue-400">${algo.name}</span>
+                        <button onclick="copyCode('${algo.id}')" class="text-xs bg-slate-800 hover:bg-slate-700 text-white px-2 py-1 rounded border border-slate-700 transition-colors flex items-center gap-1 group">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                            <span class="group-active:scale-90 inline-block transition-transform">Copy</span>
+                        </button>
+                    </div>
+                    <div class="p-3 overflow-x-auto">
+                        <pre class="text-xs text-slate-300 leading-relaxed language-python"><code>${escapeHtml(code)}</code></pre>
+                    </div>
+                `;
+                if (index < 4) left.appendChild(card);
+                else right.appendChild(card);
+            });
+        }
+
+        // コピー機能
+        window.copyCode = (id) => {
+            const code = PYTHON_CODES[id];
+            const textArea = document.createElement("textarea");
+            textArea.value = code;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-9999px";
+            textArea.style.top = "0";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                alert('コードをコピーしました！');
+            } catch (err) {
+                alert('コピーに失敗しました。');
+            }
+            document.body.removeChild(textArea);
+        };
+    </script>
+</body>
+</html>
